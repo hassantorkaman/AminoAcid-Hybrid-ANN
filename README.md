@@ -36,6 +36,21 @@ The primary protocol holds out each of six **inferred source blocks** in turn. T
 
 Chain-disjoint sensitivity analysis and stratified five-fold row CV are reported separately in the [full results JSON](results/historical_evaluation.json). Their rankings differ, underscoring the importance of group provenance. No model is presented as a production or diagnostic system. Configurations were fixed before evaluation and are not externally validated.
 
+## Advanced research extension: capacity-limited ranking
+
+![Average precision and top-10% screening performance](docs/advanced_benchmark.svg)
+
+A separate AI-assisted follow-up adds nested group-aware model selection, weighted logistic regression, shallow gradient boosting, Extra Trees, residue-name encoding and a PU-inspired bagging heuristic. It preserves the original benchmark and dataset. Across two group-holdout protocols, candidate selection is performed exclusively inside each outer training group partition.
+
+**Key finding:** none of the new methods exceeded the previous ANN + PCA's primary mean AP (0.1231). Rather than replace the original model, use its ranking differently: the prior default threshold found zero observed positive codes; reviewing the highest-ranked 20% of each held-out cohort found **57/136 (41.9%)**, inspecting 651/3,241 rows (20.1%) at 8.76% observed-code precision, about 2.09× the historical prevalence. Reviewing the top 10% found 33/136 positives. These are observed-code retrospective batch-screening results, not validated biological predictions or calibrated probabilities.
+
+See the [advanced methodology and full comparison](docs/ADVANCED.md) and [per-fold results](results/advanced_evaluation.json). Reproduce with:
+
+```bash
+python advanced_evaluation.py --csv data/final_csv.csv --json-out results/advanced_evaluation.json
+python docs/plot_advanced.py
+```
+
 ## Reproduce the experiment
 
 Python 3.12 (pinned dependency versions):
@@ -72,6 +87,8 @@ The ANN implementation is a modern scikit-learn MLP. The train-only SMOTE-style 
 
 - `data/final_csv.csv`: original, byte-verified dataset.
 - `real_evaluation.py`: corrected observed-label evaluation pipeline.
+- `advanced_evaluation.py`: nested group-aware ranking and review-capacity evaluation.
+- `results/advanced_evaluation.json`: advanced per-fold scores and selection decisions.
 - `benchmark.py`: synthetic-only smoke benchmark (independent of the historical dataset).
 - `test_*.py`: integrity, leakage guards, interpolation, group isolation, and metric tests.
 - `results/historical_evaluation.json`: aggregate and per-fold results from the real-data run.
@@ -81,7 +98,7 @@ The ANN implementation is a modern scikit-learn MLP. The train-only SMOTE-style 
 ## Limitations and next research steps
 
 1. Recover original annotation semantics, verified negative labels and independent biological grouping.
-2. Use nested training-only model selection, threshold tuning, and additional resampling comparisons.
+2. Extend the nested selection and capacity-limited ranking experiment to an independently collected cohort; validate operating thresholds and annotation assumptions before individual-sample use.
 3. Evaluate the original neural/hybrid concepts with fully isolated validation and a separate external dataset before making any biological prediction claims.
 
 No inference about clinical diagnosis or prognosis is supported. The historical model artifacts were not loaded or evaluated as validated models in this release.
