@@ -3,6 +3,7 @@ venv/
 __pycache__/
 *.pyc
 outputs/
-data/
+data/*
+!data/final_csv.csv
 .ipynb_checkpoints/
 .env

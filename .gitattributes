@@ -1,0 +1,2 @@
+# Preserve the original dataset bytes on every operating system.
+data/final_csv.csv -text

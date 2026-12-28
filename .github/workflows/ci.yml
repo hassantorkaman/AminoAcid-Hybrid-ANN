@@ -1,9 +1,9 @@
-name: Synthetic benchmark tests
+name: Research benchmark tests
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  test:
+  tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,4 +12,4 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest -v
-      - run: python benchmark.py --synthetic --json-out outputs/smoke.json
+      - run: python benchmark.py --synthetic --json-out outputs/synthetic-smoke.json

@@ -1,0 +1,1018 @@
+# -*- coding: utf-8 -*-
+"""Historical amino-acid classification experiments, exported from Google Colab.
+
+This archive documents the original exploratory work. It is not the
+reproducible benchmark or a supported prediction entry point. Code order,
+algorithms, hyperparameters, and original exploratory observations are
+retained wherever possible. A private notebook reference and dataset
+location were removed. See HISTORICAL_NOTES.md before interpreting results.
+
+Imports and notebook setup.
+"""
+
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import matplotlib.pyplot as plt
+import io
+from google.colab import auth
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+import datetime
+from sklearn.metrics import accuracy_score, classification_report
+
+"""1. Data preprocessing and dataset assembly (historical notes)
+
+The original study recorded the following source-dataset sizes and counts
+of observations labeled positive:
+
+    Dataset 1: 20 of 414
+    Dataset 2: 20 of 622
+    Dataset 3: 25 of 587
+    Dataset 4: 21 of 618
+    Dataset 5: 17 of 441
+    Dataset 6: 33 of 559
+
+    Recorded total: 3,241 observations; 136 positive labels
+    Recorded positive prevalence: approximately 4.20% (136 / 3,241)
+
+The original workflow loaded six Excel files into dataframes, concatenated
+their rows, and assigned label 0 where the label field was empty. This
+assignment is an assumption: an unlabeled observation is not necessarily a
+confirmed negative. The original source-file assembly is described here for
+provenance and is not executed by the exported code.
+
+    df1 = pd.read_excel('11.xlsx')
+    df2 = pd.read_excel('22.xlsx')
+    df3 = pd.read_excel('33.xlsx')
+    df4 = pd.read_excel('44.xlsx')
+    df5 = pd.read_excel('55.xlsx')
+    df6 = pd.read_excel('66.xlsx')
+    final_df = pd.concat([df1, df2, df3, df4, df5,df6], ignore_index=True)
+    final_df['label'] = final_df['label'].fillna(0)
+
+The assembled dataset was exported and downloaded. The historical export
+commands are shown with neutral file paths.
+
+    final_df.to_excel('final_df.xlsx', index=False)
+    files.download('final_df.xlsx')
+
+1.1 Load the assembled dataset (original Colab setup retained).
+"""
+
+from google.colab import drive
+drive.mount('/content/drive')
+# Archive edit: private dataset path replaced with a neutral local path.
+final_df = pd.read_csv('final_csv.csv')
+
+"""1.2 Exploratory visualization of the original dataset.
+
+1.2.1 Inspect the first rows.
+"""
+
+final_df.head()
+
+"""1.2.2 Visualize pairwise feature and label correlations.
+
+Correlation is descriptive and does not establish causation.
+"""
+
+attribute_columns = ['AT', 'DPX', 'ASA', 'Average Bfactor', 'CX', 'RMSF', 'kdHydrophobicity', 'label']
+
+correlation_matrix = final_df[attribute_columns].corr()
+
+sns.heatmap(correlation_matrix, annot=True, cmap='coolwarm', fmt=".2f")
+plt.title('Correlation Heatmap of Attributes')
+plt.show()
+
+x= final_df.iloc[: ,3:10]
+y= final_df.iloc[:, -1]
+
+from sklearn.model_selection import train_test_split
+X_train, X_test, y_train, y_test = train_test_split(x,y,test_size=0.2, random_state=16, stratify=y)
+
+"""1.3 Min-max normalization (historical implementation).
+
+The original code fits the scaler independently on training and test
+observations. This is not valid for a held-out evaluation: fit on training
+data and transform the test data with that fitted scaler in new experiments.
+"""
+
+from sklearn.preprocessing import MinMaxScaler
+sc= MinMaxScaler(feature_range = (0,1))
+X_train_norm= sc.fit_transform(X_train)
+X_test_norm= sc.fit_transform(X_test)
+
+"""1.4 Class-imbalance strategies.
+
+1.4.1 Synthetic Minority Over-sampling Technique (SMOTE) on training data.
+"""
+
+from imblearn.over_sampling import SMOTE
+smote = SMOTE(random_state = 16)
+X_train_smote, y_train_smote = smote.fit_resample(X_train_norm,y_train)
+
+print(len(x))
+print(len(X_train))
+print(len(X_test))
+print(len(y))
+print(len(y_train))
+print(len(X_train_norm))
+print(len(X_test))
+print(len(y_test))
+print(len(X_train_smote))
+print(len(y_train_smote))
+
+"""2. Classical machine-learning experiments.
+
+2.1 Random forest.
+2.1.1 Historical hyperparameter search and unmodified-data classifier.
+
+The recorded exploration used GridSearchCV to select hyperparameters.
+The search was retained as a non-executing reference because it was
+computationally expensive in the original environment. The selected
+settings were then used directly in the following experiments.
+
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.model_selection import GridSearchCV
+    rf_classifier = RandomForestClassifier(random_state=16)
+    param_grid = {
+        'n_estimators': [50, 100, 150],
+        'max_depth': [None, 10, 20, 30],
+        'min_samples_split': [2, 5, 10],
+        'min_samples_leaf': [1, 2, 4]
+    }
+    grid_search = GridSearchCV(estimator=rf_classifier, param_grid=param_grid, cv=5)
+    grid_search.fit(X_train_norm, y_train)
+    best_params = grid_search.best_params_
+    best_rf_model = grid_search.best_estimator_
+    print("Best Hyperparameters:", best_params)
+
+Recorded selected settings: max_depth=None, min_samples_leaf=1,
+min_samples_split=5, n_estimators=150. These historical settings are not
+claimed to be optimal under the corrected benchmark.
+"""
+
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
+
+rf_classifier = RandomForestClassifier(
+    max_depth=None,
+    min_samples_leaf=1,
+    min_samples_split=5,
+    n_estimators=150,
+    random_state=16
+)
+rf_classifier.fit(X_train, y_train)
+rf_classifier_prediction = rf_classifier.predict(X_test)
+
+accuracy = accuracy_score(y_test, rf_classifier_prediction)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, rf_classifier_prediction)
+print("Precision:", precision)
+
+recall = recall_score(y_test, rf_classifier_prediction)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, rf_classifier_prediction)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, rf_classifier_prediction)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+"""Historical random forest observation on the original data.
+
+The recorded confusion-matrix counts were TN=622, FP=0, FN=27, TP=0.
+No positive observation was predicted. Recall was zero, and positive-class
+precision is mathematically undefined when there are no predicted positives
+(the original reporting described it as zero). High overall accuracy can
+therefore be misleading with this imbalanced target distribution. The
+original numerical observation has not been independently reproduced.
+
+2.1.2 Random forest with normalized original data.
+"""
+
+rf_classifier = RandomForestClassifier(
+    max_depth=None,
+    min_samples_leaf=1,
+    min_samples_split=5,
+    n_estimators=150,
+    random_state=16
+)
+rf_classifier.fit(X_train_norm, y_train)
+rf_classifier_prediction = rf_classifier.predict(X_test_norm)
+
+accuracy = accuracy_score(y_test, rf_classifier_prediction)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, rf_classifier_prediction)
+print("Precision:", precision)
+
+recall = recall_score(y_test, rf_classifier_prediction)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, rf_classifier_prediction)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, rf_classifier_prediction)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+"""Historical observation: normalization alone did not resolve the
+minority-class performance issue. No additional verified metric is recorded
+in this section.
+
+2.1.3 Random forest with SMOTE.
+"""
+
+rf_classifier = RandomForestClassifier(
+    max_depth=None,
+    min_samples_leaf=1,
+    min_samples_split=5,
+    n_estimators=150,
+    random_state=16
+)
+rf_classifier.fit(X_train_smote, y_train_smote)
+rf_classifier_prediction_smote = rf_classifier.predict(X_test_norm)
+
+accuracy = accuracy_score(y_test, rf_classifier_prediction_smote)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, rf_classifier_prediction_smote)
+print("Precision:", precision)
+
+recall = recall_score(y_test, rf_classifier_prediction_smote)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, rf_classifier_prediction_smote)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, rf_classifier_prediction_smote)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+conf_matrix = confusion_matrix(y_test, rf_classifier_prediction_smote)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""Historical observation: SMOTE improved positive-class detection but
+minority-class discrimination remained weak.
+
+Recorded confusion-matrix counts: TP=4, FP=71, TN=551, FN=23.
+Metrics recomputed directly from those recorded counts:
+    Precision: 5.33% (4 / 75 predicted positives).
+    Recall: 14.81% (4 / 27 recorded positives; 85.19% missed).
+    F1 score: 7.84%.
+
+The original discussion contained contradictory recall percentages. The
+figures above are arithmetic corrections to the archived confusion counts,
+not results from a fresh experiment. The experimental protocol has known
+limitations and these figures should not be used as benchmark results.
+
+2.1.4 Random undersampling.
+"""
+
+from imblearn.under_sampling import RandomUnderSampler
+
+# Apply random undersampling to the training data.
+
+undersampler = RandomUnderSampler(random_state=42)
+X_train_undersampled, y_train_undersampled = undersampler.fit_resample(X_train_norm, y_train)
+
+
+rf_classifier = RandomForestClassifier(max_depth=None,
+                                       min_samples_leaf=1,
+                                       min_samples_split=5,
+                                       n_estimators=150,
+                                       random_state=16
+                                       )
+rf_classifier.fit(X_train_undersampled, y_train_undersampled)
+
+
+predictions = rf_classifier.predict(X_test_norm)
+
+# Evaluate predictions using the historical split.
+accuracy = accuracy_score(y_test, predictions)
+print("Accuracy:", accuracy)
+print("Classification Report:")
+print(classification_report(y_test, predictions))
+
+
+conf_matrix = confusion_matrix(y_test, predictions)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""Historical observation: random undersampling did not provide a
+satisfactory trade-off in the original exploration; false positives
+increased substantially. No additional verified metric is recorded here.
+
+2.1.5 SMOTE on unnormalized training features.
+"""
+
+# Apply SMOTE to the training data.
+smote = SMOTE(random_state=42)
+X_train_smote2, y_train_smote2 = smote.fit_resample(X_train, y_train)
+
+
+rf_classifier = RandomForestClassifier(max_depth=None,
+                                       min_samples_leaf=1,
+                                       min_samples_split=5,
+                                       n_estimators=150,
+                                       random_state=16
+                                       )
+
+rf_classifier.fit(X_train_smote2,y_train_smote2)
+predictions = rf_classifier.predict(X_test)
+
+
+# Evaluate predictions using the historical split.
+accuracy = accuracy_score(y_test, predictions)
+print("\nAccuracy:", accuracy)
+print("Classification Report:\n")
+print(classification_report(y_test, predictions))
+
+# Calculate the confusion matrix.
+conf_matrix = confusion_matrix(y_test, predictions)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""Historical observation: the experiment was judged unsatisfactory;
+no additional verified metric is recorded here.
+
+Illustrative prediction using interactive numerical inputs.
+"""
+
+def predict_label(AT, DPX, ASA, Average_Bfactor, CX, RMSF, kdHydrophobicity):
+    # Construct a dataframe with the seven numerical input features.
+    user_input = pd.DataFrame({
+        'AT': [AT],
+        'DPX': [DPX],
+        'ASA': [ASA],
+        'Average Bfactor': [Average_Bfactor],
+        'CX': [CX],
+        'RMSF': [RMSF],
+        'kdHydrophobicity': [kdHydrophobicity]
+    })
+
+    # Generate a prediction with the historical fitted classifier.
+    prediction = rf_classifier.predict(user_input)
+
+    # Display the predicted class.
+    if prediction[0] == 1:
+        print("The model predicts a positive label (1).")
+    else:
+        print("The model predicts a negative label (0).")
+
+# Historical interactive example.
+AT = float(input("Enter AT value: "))
+DPX = float(input("Enter DPX value: "))
+ASA = float(input("Enter ASA value: "))
+Average_Bfactor = float(input("Enter Average Bfactor value: "))
+CX = float(input("Enter CX value: "))
+RMSF = float(input("Enter RMSF value: "))
+kdHydrophobicity = float(input("Enter kdHydrophobicity value: "))
+
+# Invoke the interactive prediction function.
+predict_label(AT, DPX, ASA, Average_Bfactor, CX, RMSF, kdHydrophobicity)
+
+"""2.2 Support vector machine (SVM) experiments.
+
+2.2.1 SVM trained with SMOTE-resampled training data.
+"""
+
+from sklearn.svm import SVC
+svm_classifier = SVC(class_weight='balanced', random_state=16)
+svm_classifier.fit(X_train_smote, y_train_smote)
+svm_prediction = svm_classifier.predict(X_test_norm )
+
+
+accuracy = accuracy_score(y_test, svm_prediction)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, svm_prediction)
+print("Precision:", precision)
+
+recall = recall_score(y_test, svm_prediction)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, svm_prediction)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, svm_prediction)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+conf_matrix = confusion_matrix(y_test, svm_prediction)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""Explore four SVM kernels and two decision-function shape settings.
+
+The same holdout was examined repeatedly, so this exploration is not an
+independent final validation of a selected configuration.
+"""
+
+from sklearn.svm import SVC
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score, precision_recall_fscore_support, confusion_matrix
+from imblearn.metrics import classification_report_imbalanced
+
+
+
+kernels = ['linear', 'poly', 'rbf', 'sigmoid']
+strategies = ['ovr', 'ovo']
+
+for kernel in kernels:
+    for strategy in strategies:
+
+        svm_model = SVC(kernel=kernel, decision_function_shape=strategy)
+
+        svm_model.fit(X_train_smote, y_train_smote)
+
+        y_pred = svm_model.predict(X_test_norm)
+
+        print(f"\nKernel: {kernel}, Strategy: {strategy}")
+
+        accuracy = accuracy_score(y_test, y_pred)
+        precision, recall, f1, _ = precision_recall_fscore_support(y_test, y_pred, average='binary')
+        conf_matrix = confusion_matrix(y_test, y_pred)
+
+        print(f"Accuracy: {accuracy}")
+        print(f"Precision: {precision}")
+        print(f"Recall: {recall}")
+        print(f"F1-Score: {f1}")
+        print(f"Confusion Matrix:\n{conf_matrix}")
+
+        # Display metrics for the imbalanced classes.
+        report_imbalanced = classification_report_imbalanced(y_test, y_pred)
+        print(f"\nClassification Report (Imbalanced):\n{report_imbalanced}")
+
+"""Historical observation: the SVM experiments appeared more promising
+than the earlier random-forest attempts, but remained insufficient for the
+minority-class objective. This is a qualitative archived observation rather
+than a confirmed comparison under the corrected evaluation protocol.
+
+2.2.2 SVM with ADASYN.
+"""
+
+from imblearn.over_sampling import ADASYN
+
+
+adasyn = ADASYN(random_state=16)
+X_train_adasyn, y_train_adasyn = adasyn.fit_resample(X_train, y_train)
+
+svm_classifier_adasyn = SVC(class_weight='balanced', random_state=16)
+svm_classifier_adasyn.fit(X_train_adasyn, y_train_adasyn)
+svm_prediction_adasyn = svm_classifier_adasyn.predict(X_test )
+
+
+accuracy = accuracy_score(y_test, svm_prediction_adasyn)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, svm_prediction_adasyn)
+print("Precision:", precision)
+
+recall = recall_score(y_test, svm_prediction_adasyn)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, svm_prediction_adasyn)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, svm_prediction_adasyn)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+conf_matrix = confusion_matrix(y_test, svm_prediction_adasyn)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""Historical observation: false positives remained a concern.
+
+2.2.3 SVM with ADASYN and min-max normalization.
+"""
+
+sc_adasyn= MinMaxScaler(feature_range = (0,1))
+X_train_norm_adasyn= sc.fit_transform(X_train_adasyn)
+X_test_norm_adasyn= sc.fit_transform(X_test)
+
+svm_classifier_adasyn_norm = SVC(class_weight='balanced', random_state=16)
+svm_classifier_adasyn_norm.fit(X_train_norm_adasyn, y_train_adasyn)
+svm_prediction_adasyn_norm = svm_classifier_adasyn_norm.predict(X_test_norm_adasyn )
+
+
+accuracy = accuracy_score(y_test, svm_prediction_adasyn_norm)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, svm_prediction_adasyn_norm)
+print("Precision:", precision)
+
+recall = recall_score(y_test, svm_prediction_adasyn_norm)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, svm_prediction_adasyn_norm)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, svm_prediction_adasyn_norm)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+conf_matrix = confusion_matrix(y_test, svm_prediction_adasyn_norm)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""Historical observation: normalization appeared to improve the ADASYN
+experiment, but minority-class results were still unsatisfactory. The
+original scaler was refit on test data, limiting the comparison.
+
+2.2.4 SVM with SMOTE plus Edited Nearest Neighbours (SMOTEENN).
+"""
+
+from imblearn.combine import SMOTEENN
+
+smote_enn = SMOTEENN(random_state=16)
+X_train_resampled, y_train_resampled = smote_enn.fit_resample(X_train_norm, y_train)
+
+svm_smoteen = SVC(class_weight='balanced', random_state=16)
+svm_smoteen.fit(X_train_resampled, y_train_resampled)
+svm_smoteen_prediction = svm_smoteen.predict(X_test_norm)
+
+
+accuracy = accuracy_score(y_test, svm_smoteen_prediction)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, svm_smoteen_prediction)
+print("Precision:", precision)
+
+recall = recall_score(y_test, svm_smoteen_prediction)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, svm_smoteen_prediction)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, svm_smoteen_prediction)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+conf_matrix = confusion_matrix(y_test, svm_smoteen_prediction)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""2.3 AdaBoost classifier trained on SMOTE-resampled observations.
+
+No explicit cost matrix is configured in the original code; this is not
+described as a separately implemented cost-sensitive algorithm.
+"""
+
+from sklearn.ensemble import AdaBoostClassifier
+
+
+adaboost_classifier = AdaBoostClassifier(n_estimators=50, random_state=42, algorithm='SAMME.R', learning_rate=1.0)
+
+adaboost_classifier.fit(X_train_smote, y_train_smote)
+
+predictions = adaboost_classifier.predict(X_test_norm)
+
+# Evaluate predictions using the historical split.
+
+print(classification_report(y_test, predictions))
+
+accuracy = accuracy_score(y_test, predictions)
+print("Accuracy:", accuracy)
+
+precision = precision_score(y_test, predictions)
+print("Precision:", precision)
+
+recall = recall_score(y_test, predictions)
+print("Recall:", recall)
+
+f1 = f1_score(y_test, predictions)
+print("F1 Score:", f1)
+
+conf_matrix = confusion_matrix(y_test, predictions)
+print("Confusion Matrix:")
+print(conf_matrix)
+
+conf_matrix = confusion_matrix(y_test, predictions)
+
+TP = conf_matrix[1, 1]
+FP = conf_matrix[0, 1]
+TN = conf_matrix[0, 0]
+FN = conf_matrix[1, 0]
+
+print("True Positives (TP):", TP)
+print("False Positives (FP):", FP)
+print("True Negatives (TN):", TN)
+print("False Negatives (FN):", FN)
+
+"""3. Neural-network explorations.
+
+3.1 Artificial neural network (ANN).
+
+The original holdout is also used as Keras validation data; results are
+exploratory and should not be treated as independent final evaluation.
+"""
+
+import numpy as np
+from seaborn.axisgrid import annotations
+import tensorflow as tf
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense, Dropout
+from tensorflow.keras.optimizers import Adam
+
+ann = tf.keras.models.Sequential()
+ann.add(tf.keras.layers.Dense(units=6,activation = 'relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=50,activation = 'relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=50, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=50, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=6, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=1, activation='sigmoid'))
+
+ann.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+
+ann.fit(X_train_smote,y_train_smote, batch_size=12,epochs=500, validation_data=(X_test_norm, y_test))
+
+prediction = ann.predict(X_test_norm)
+prediction_f = [1 if p > 0.5 else 0 for p in prediction]
+
+
+
+# prediction_f_array = prediction_f.to_numpy()
+print(classification_report(y_test, prediction_f))
+# concatenated_array = np.concatenate((prediction_f_array, y_test))
+# print(concatenated_array)
+
+# cm= confusion_matrix(y_test, prediction_f)
+# print(cm)
+accuracy_score(y_test, prediction_f)
+
+"""3.2 ANN with SMOTE and principal component analysis (PCA).
+
+The original implementation resamples and fits transformations before
+splitting the data. This causes information leakage and creates an artificial
+evaluation distribution. The logic is retained as historical evidence, not
+as a recommended training workflow.
+"""
+
+from imblearn.over_sampling import SMOTE
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+
+
+
+smote = SMOTE(random_state=16)
+X_smote_dnn, y_smote_dnn = smote.fit_resample(x, y)
+
+# Apply min-max scaling before PCA (not standardization).
+scaler = MinMaxScaler(feature_range = (0,1))
+X_scaled = scaler.fit_transform(X_smote_dnn)
+
+
+# Fit and apply principal component analysis.
+num_components = 4
+pca = PCA(n_components=num_components)
+X_pca = pca.fit_transform(X_scaled)
+# X_test_pca = pca.fit_transform(X_test_dnn)
+# X_pca contains resampled, min-max-scaled PCA features.
+
+X_train_pca, X_test_pca, y_train_dnn, y_test_dnn = train_test_split(X_pca,y_smote_dnn,test_size=0.2, random_state=16)
+
+
+
+ann = tf.keras.models.Sequential()
+ann.add(tf.keras.layers.Dense(units=6,activation = 'relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=50,activation = 'relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=50, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=50, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=50, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=6, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann.add(tf.keras.layers.Dense(units=1, activation='sigmoid'))
+
+ann.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+
+ann.fit(X_train_pca,y_train_dnn, batch_size=12,epochs=750, validation_data=(X_test_pca, y_test_dnn))
+
+prediction = ann.predict(X_test_pca)
+prediction_dnn = [1 if p > 0.5 else 0 for p in prediction]
+
+print(classification_report(y_test_dnn, prediction_dnn))
+accuracy_score(y_test_dnn, prediction_dnn)
+
+import pandas as pd
+import numpy as np
+from sklearn.decomposition import PCA
+
+def predict_label(AT, DPX, ASA, Average_Bfactor, CX, RMSF, kdHydrophobicity):
+    # Construct a dataframe with the seven numerical input features.
+    user_input = pd.DataFrame({
+        'AT': [AT],
+        'DPX': [DPX],
+        'ASA': [ASA],
+        'Average Bfactor': [Average_Bfactor],
+        'CX': [CX],
+        'RMSF': [RMSF],
+        'kdHydrophobicity': [kdHydrophobicity]
+    })
+
+    user_input_array = user_input.values
+    user_input_normalized = scaler.transform(user_input_array)
+    user_input_pca = pca.transform(user_input_normalized)
+
+    # Generate a prediction with the historical fitted classifier.
+    prediction1 = ann.predict(user_input_pca)
+    prediction_dnn = [1 if p > 0.5 else 0 for p in prediction1]
+
+    # Display the predicted class.
+    if prediction_dnn[0] == 1:
+        print("The model predicts a positive label (1).")
+    else:
+        print("The model predicts a negative label (0).")
+
+# Collect numerical feature values interactively.
+AT = float(input("Enter AT value: "))
+DPX = float(input("Enter DPX value: "))
+ASA = float(input("Enter ASA value: "))
+Average_Bfactor = float(input("Enter Average Bfactor value: "))
+CX = float(input("Enter CX value: "))
+RMSF = float(input("Enter RMSF value: "))
+kdHydrophobicity = float(input("Enter kdHydrophobicity value: "))
+
+# Invoke the interactive prediction function.
+predict_label(AT, DPX, ASA, Average_Bfactor, CX, RMSF, kdHydrophobicity)
+
+"""3.3 One-dimensional convolutional neural network (CNN).
+
+The seven tabular features are reshaped as a length-seven input; this is an
+architectural exploration, not evidence that the feature order encodes a
+biological sequence.
+"""
+
+print(X_train_smote.shape)
+print(X_test_norm.shape)
+
+from keras.models import Sequential
+from keras.layers import Conv1D, MaxPooling1D, Flatten, Dense, Dropout
+
+
+
+# Preprocess and reshape the feature matrix for the CNN.
+# X_test_norm, X_train_smote, y_train_smote
+
+X_cnn_train, X_cnn_test, y_cnn_train, y_cnn_test = train_test_split(x,y,test_size=0.2, random_state=16, stratify=y)
+
+# Apply synthetic minority over-sampling.
+smote_cnn = SMOTE(sampling_strategy='minority', random_state=16)
+X_cnn_train_smote, y_cnn_train_smote = smote_cnn.fit_resample(X_cnn_train, y_cnn_train)
+
+# Apply min-max normalization.
+X_cnn_train_smote_norm = sc.fit_transform(X_cnn_train_smote)
+X_cnn_test_norm = sc.transform(X_cnn_test)
+
+
+X_cnn_train_reshape = X_cnn_train_smote_norm.reshape(X_cnn_train_smote_norm.shape[0], 7, 1)
+X_cnn_test_reshape = X_cnn_test_norm.reshape(X_cnn_test_norm.shape[0], 7, 1)
+
+
+SEQ_LENGTH = 7
+NUM_FEATURES = 1
+
+CNN_SMOTE = Sequential([
+    Conv1D(64, kernel_size=2, activation='relu', input_shape=(SEQ_LENGTH, NUM_FEATURES)),
+    MaxPooling1D(pool_size=1),
+    Conv1D(128, kernel_size=2, activation='relu'),
+    MaxPooling1D(pool_size=1),
+    Flatten(),
+    Dense(128, activation='relu'),
+    Dropout(0.5),
+    Dense(1, activation='sigmoid')
+])
+
+
+CNN_SMOTE.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+
+CNN_SMOTE.summary()
+
+
+
+
+
+CNN_SMOTE.fit(X_cnn_train_reshape,y_cnn_train_smote, batch_size=6,epochs=100, validation_data=(X_cnn_test_reshape, y_cnn_test))
+
+prediction0 = CNN_SMOTE.predict(X_cnn_test_reshape)
+prediction_cnn = [1 if p > 0.5 else 0 for p in prediction0]
+
+print(classification_report(y_cnn_test, prediction_cnn))
+accuracy_score(y_cnn_test, prediction_cnn)
+
+"""3.4 Self-organizing map (SOM) exploration.
+
+An unsupervised map was fitted to resampled data and visualized using
+the supplied labels. No independent validation is established here.
+"""
+
+# Original Colab shell command (disabled in this archival Python export):
+# !pip install MiniSom
+
+# Apply synthetic minority over-sampling.
+smote_som = SMOTE(sampling_strategy='minority', random_state=16)
+X_som_smote, y_som_smote = smote_som.fit_resample(x, y)
+
+# Apply min-max normalization.
+X_som_norm = sc.fit_transform(X_som_smote)
+
+from minisom import MiniSom
+
+som = MiniSom(x=7,y=7, input_len=7, sigma=1, learning_rate= 0.5)
+som.random_weights_init(X_som_norm)
+som.train_random(data=X_som_norm, num_iteration=100 )
+
+from matplotlib import colors
+from pylab import bone, pcolor, colorbar,plot,show
+
+bone()
+pcolor(som.distance_map().T)
+colorbar()
+markers=['o','s']
+colors=['r','g']
+
+for i in range(len(X_som_norm)):
+  # w=som.winner(X_som_norm)
+  w = som.winner(X_som_norm[i].reshape(1, -1))
+  plot(w[0]+0.5,
+       w[1]+0.5,
+       marker= markers[y_som_smote[i]],
+       markeredgecolor=colors[y_som_smote[i]],
+       markerfacecolor='None',
+       markersize=10,
+       markeredgewidth=2)
+show()
+
+import numpy as np
+
+mapping = som.win_map(X_som_norm)
+predicted_label = np.concatenate([np.array(mapping[(2, 4)])])
+predicted_label= sc.inverse_transform(predicted_label)
+
+print(predicted_label)
+
+"""3.5 Hybrid SOM and ANN exploration.
+
+The original code uses a selected SOM cell to construct pseudo-labels and
+trains an ANN to predict them on the same observations. It is not a validated
+classifier of the original biological target. The positional feature slices
+also admit identifier/metadata columns and, in the final ANN samples,
+the original target column. The implementation is retained for historical
+inspection only.
+"""
+
+df_hybrid= final_df
+df_hybrid.head()
+
+df_hybrid= final_df
+# df_hybrid.drop('Residue Name', axis=1, inplace=True)
+df_hybrid= df_hybrid.rename(columns={'Unnamed: 0':'id'})
+df_hybrid.head()
+
+x_hybrid= df_hybrid.iloc[: ,:8]
+y_hybrid= df_hybrid.iloc[:, -1]
+
+x_hybrid_norm = sc.fit_transform(x_hybrid)
+
+print(x_hybrid)
+
+print(x_hybrid_norm)
+
+from minisom import MiniSom
+
+som_hybrid = MiniSom(x=8,y=8, input_len=8, sigma=1, learning_rate= 0.5)
+som_hybrid.random_weights_init(x_hybrid_norm)
+som_hybrid.train_random(data=x_hybrid_norm, num_iteration=100 )
+
+from matplotlib import colors
+from pylab import bone, pcolor, colorbar,plot,show
+
+bone()
+pcolor(som.distance_map().T)
+colorbar()
+markers=['o','s']
+colors=['r','g']
+
+for i in range(len(x_hybrid_norm)):
+    w = som_hybrid.winner(x_hybrid_norm[i].reshape(1, -1))
+    plot(w[0]+0.5,
+       w[1]+0.5,
+       marker= markers[y_hybrid[i]],
+       markeredgecolor=colors[y_hybrid[i]],
+       markerfacecolor='None',
+       markersize=10,
+       markeredgewidth=2)
+show()
+
+mapping = som_hybrid.win_map(x_hybrid_norm)
+predicted_label = np.concatenate([np.array(mapping[(2, 4)])])
+predicted_label= sc.inverse_transform(predicted_label)
+
+print(predicted_label)
+
+# Construct the original positional feature matrix (includes the target column).
+samples = df_hybrid.iloc[: ,1:].values
+
+# Initialize pseudo-labels from the selected SOM cell.
+labeled_true = np.zeros(len(df_hybrid))
+
+for i in range(len(df_hybrid)):
+  if df_hybrid.iloc[i,0] in predicted_label:
+    labeled_true[i]= 1
+
+# Train the ANN on the original SOM-derived pseudo-labels.
+import tensorflow as tf
+from keras.models import Sequential
+from keras.layers import Dense
+
+ann_hybrid = tf.keras.models.Sequential()
+ann_hybrid.add(tf.keras.layers.Dense(units=6,activation = 'relu'))
+# ann.add(Dropout(rate=0.3))
+ann_hybrid.add(tf.keras.layers.Dense(units=50,activation = 'relu'))
+# ann.add(Dropout(rate=0.3))
+ann_hybrid.add(tf.keras.layers.Dense(units=6, activation='relu'))
+# ann.add(Dropout(rate=0.3))
+ann_hybrid.add(tf.keras.layers.Dense(units=1, activation='sigmoid'))
+
+ann_hybrid.compile(optimizer='adam', loss='binary_crossentropy', metrics=['accuracy'])
+
+ann_hybrid.fit(samples,labeled_true, batch_size=1,epochs=5)
+
+# Generate fitted scores for the same observations used in training.
+prediction_ann_hybrid = ann_hybrid.predict(samples)
+prediction_ann_hybrid = np.concatenate((df_hybrid.iloc[:, 0:1].values ,prediction_ann_hybrid), axis=1)
+prediction_ann_hybrid= prediction_ann_hybrid[prediction_ann_hybrid[:,1].argsort()]
+
+print(prediction_ann_hybrid)
